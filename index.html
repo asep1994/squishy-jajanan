@@ -136,7 +136,12 @@ function soft(b){
   for(let i=0;i<n;i++){const x=px[i]-cx,y=py[i]-cy;a+=x*ux[i];c+=x*uy[i];q+=y*ux[i];d+=y*uy[i]}
   const th=Math.atan2(q-c,a+d),co=Math.cos(th),si=Math.sin(th),k=2/(n*b.R);
   b.ang=th;b.m=[a*k,q*k,c*k,d*k];
-  for(let i=0;i<n;i++){px[i]+=(cx+(ux[i]*co-uy[i]*si)*b.r-px[i])*.028;py[i]+=(cy+(ux[i]*si+uy[i]*co)*b.r-py[i])*.028}
+  // kalau pinggirannya terlipat, tarik lebih kuat sampai rapi lagi
+  let fold=false;for(let i=0;i<n&&!fold;i++){const j=(i+1)%n;fold=(px[i]-cx)*(py[j]-cy)-(px[j]-cx)*(py[i]-cy)<0}
+  const pull=fold?.25:.028,far=b.r*.5;
+  for(let i=0;i<n;i++){const gx=cx+(ux[i]*co-uy[i]*si)*b.r,gy=cy+(ux[i]*si+uy[i]*co)*b.r;
+    px[i]+=(gx-px[i])*pull;py[i]+=(gy-py[i])*pull;
+    const ex=px[i]-gx,ey=py[i]-gy,l=Math.hypot(ex,ey);if(l>far){px[i]=gx+ex*far/l;py[i]=gy+ey*far/l}}
   // panjang tepi
   const L=2*b.r*Math.sin(Math.PI/n);
   for(let i=0;i<n;i++){const j=(i+1)%n,dx=px[j]-px[i],dy=py[j]-py[i],l=Math.hypot(dx,dy)||1,f=(l-L)/l*.22;
@@ -167,6 +172,10 @@ function push(A,B){ // titik A yang masuk ke B
     B.px[bj]-=dx*.5*(1-bt);B.py[bj]-=dy*.5*(1-bt);B.px[k]-=dx*.5*bt;B.py[k]-=dy*.5*bt;
     A.ox[i]+=(A.px[i]-A.ox[i])*.04;A.oy[i]+=(A.py[i]-A.oy[i])*.04}
   return hit}
+function shift(b,dx,dy){for(let i=0;i<b.n;i++){b.px[i]+=dx;b.py[i]+=dy;b.ox[i]+=dx*.9;b.oy[i]+=dy*.9}bounds(b)}
+function eject(A,B){ // A (lebih kecil) tertelan B: dorong keluar utuh, condong ke atas
+  let dx=A.x-B.x,dy=A.y-B.y-B.r*.35;const l=Math.hypot(dx,dy)||1,v=Math.min(5,A.r*.2);
+  shift(A,dx/l*v,dy/l*v);shift(B,-dx/l*v*.15,0)}
 function collide(){
   for(let i=0;i<bodies.length;i++){const A=bodies[i];if(A.dead)continue;
     for(let j=i+1;j<bodies.length;j++){const B=bodies[j];if(B.dead||A.dead)continue;
@@ -175,7 +184,9 @@ function collide(){
       if(d<min){const f=(min-d)*.12/d,wa=B.R*B.R/(A.R*A.R+B.R*B.R);
         for(let k=0;k<A.n;k++){A.px[k]-=dx*f*wa;A.py[k]-=dy*f*wa}
         for(let k=0;k<B.n;k++){B.px[k]+=dx*f*(1-wa);B.py[k]+=dy*f*(1-wa)}}
-      const h1=push(A,B),h2=push(B,A);
+      const s=A.R<=B.R?A:B,o=s===A?B:A,eat=inside(o,s.x,s.y);
+      if(eat)eject(s,o);
+      const h1=eat||push(A,B),h2=eat||push(B,A);
       if((h1||h2)&&mode==='merge'&&A.t===B.t&&A.age>.08&&B.age>.08)merge(A,B)}}}
 function merge(A,B){
   A.dead=B.dead=true;const x=(A.x+B.x)/2,y=(A.y+B.y)/2,t=A.t+1;
@@ -212,7 +223,7 @@ function step(dt){
   for(let s=0;s<SUB;s++){
     for(const b of bodies)soft(b);
     for(const g of grabs.values())if(g.b){g.k=Math.max(.64,g.k-.004);
-      for(let i=0;i<g.b.n;i++){const w=g.w[i]*.22;g.b.px[i]+=(g.x+g.dx[i]*g.k-g.b.px[i])*w;g.b.py[i]+=(g.y+g.dy[i]*g.k-g.b.py[i])*w}}
+      for(let i=0;i<g.b.n;i++){const w=g.w[i]*.16;g.b.px[i]+=(g.x+g.dx[i]*g.k-g.b.px[i])*w;g.b.py[i]+=(g.y+g.dy[i]*g.k-g.b.py[i])*w}}
     for(const b of bodies)bounds(b);
     collide();
     for(const b of bodies)walls(b);
